@@ -94,6 +94,11 @@ def main():
     trole = {e["meta"]["role"] for e in data["train"] if "level" in e["meta"]}
     held = {e["meta"]["role"] for e in data["test"] if e["meta"].get("heldout_role")}
     if trole & held: err("leak", "held-out role appears in train")
+    # held-out roles must not be mentioned anywhere in train or val
+    pat = re.compile(r"cybersecurity|ui/ux|ux designer|ux_designer|soc analyst|security analyst", re.I)
+    for sp in ("train", "val"):
+        n = sum(1 for e in data[sp] if any(pat.search(m.get("content") or "") for m in e["messages"][1:]))
+        if n: err("leak", f"{n} {sp} examples mention a held-out role")
     # report
     L = ["# Validation report", "", f"Result: **{'PASS' if not errors else 'FAIL'}** ({len(errors)} errors)", ""]
     if errors: L += ["## Errors (first 40)"] + [f"- {e}" for e in errors[:40]] + [""]
@@ -111,6 +116,14 @@ def main():
     L += ["", f"Training plans by level: {dict(lv)}", ""]
     scores = [s for e in data["train"] for s in [fk(e["messages"][-1]["content"])] if s is not None and e["type"] != "general_chat"]
     L += [f"Reading level of assistant answers (Flesch-Kincaid, lower is easier): mean {statistics.mean(scores):.1f}, median {statistics.median(scores):.1f}. Technical module names raise this number, so judge simplicity by reading samples too.", ""]
+    def fa(e):
+        ms = e["messages"]; lu = max(i for i, m in enumerate(ms) if m["role"] == "user")
+        a = [m for m in ms[lu + 1:] if m["role"] == "assistant"][0]
+        return "tool" if a.get("tool_calls") else "text"
+    for sp in data:
+        c = collections.Counter(fa(e) for e in data[sp])
+        L.append(f"First reply after the last user message in {sp}: tool call {c['tool']}, text {c['text']} ({round(100*c['text']/len(data[sp]))}% text)")
+    L.append("")
     lt = sum(1 for e in data["train"] if e["meta"]["est_tokens"] <= 2048)
     L += [f"Train examples that fit 2,048 tokens: {lt}", ""]
     open(os.path.join(os.path.dirname(D), "validation_report.md"), "w", encoding="utf-8").write("\n".join(L))

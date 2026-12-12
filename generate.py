@@ -8,6 +8,9 @@ from kb_core import all_modules, Module
 from kb_a import ROLES_A
 from kb_b import ROLES_B
 from chat_pairs import CHAT
+from chat_pairs_2 import CHAT2
+import hashlib
+CHAT_ALL = CHAT + CHAT2
 
 ROLES = {r.id: r for r in ROLES_A + ROLES_B}
 TRAIN_ROLES = ["data_analyst", "frontend_web", "backend_python", "ml_engineer", "devops", "digital_marketing"]
@@ -620,6 +623,86 @@ def build_edit(plan, ctx_msgs, rng, role):
         plan_meta(p2, user_message=umsg, edited=which, previous_daily=plan["daily"], previous_weeks=plan["weeks"])
 
 
+def build_followup(plan, ctx_msgs, rng, role):
+    """Follow-up chat after a roadmap overview. The right behavior is a short text answer, with NO tool call."""
+    mods = plan["mods"]; d, w = plan["daily"], plan["weeks"]; m1 = mods[0]
+    x = rng.choice(mods)
+    faster_d = d + 1
+    pool = [
+        (["thanks!", "thank you, this looks great", "ok thanks"],
+         f"You are welcome! When you are ready, tell me which module to open first. Module 1 ({m1['m'].name}) is a good place to start."),
+        (["is this plan too hard for me?", "will I be able to finish this?"],
+         f"It is a serious plan, but it is made for your level ({plan['level']}) and your time ({dt(d)} a day). Each module has a small practice task so you can see progress. If it feels too heavy after the first week, tell me and I will make it lighter or give it more time."),
+        (["what if I miss a few days?", "I have exams next week, can I pause?"],
+         "You can miss days or pause without breaking the plan. The plan already counts 6 study days a week, so you have one rest day. If you miss more, continue from where you stopped. If you need a longer break, tell me and I will update the timeline."),
+        (["can I finish faster?", "how can I complete this in less time?"],
+         f"Your plan has about {g(plan['total'])} study hours. To finish faster you need more hours each day. With {dt(faster_d)} a day, the same plan would take about {math.ceil(plan['total'] / (faster_d * 6))} weeks instead of {w}. Rushing can hurt learning, so only raise your time if you can keep it up."),
+        (["do I need to buy any course?", "are the resources free?"],
+         "No. I choose free documents and free videos first. When you open a module, I will find free resources for it. You can add a paid course later if you want, but you do not need one to follow this plan."),
+        (["how many hours a week is this?", "how much time per week do I need?"],
+         f"At {dt(d)} a day and 6 study days a week, it is about {d * 6} hours a week."),
+        ([f"why is {x['m'].name} in my plan?", f"do I really need {x['m'].name}?"],
+         f"Here is the short reason: {x['m'].why} It is Module {x['n']} in your plan, so you will reach it after the earlier modules prepare you for it."),
+        (["what jobs can I apply for after this?", "will I get a job after this plan?"],
+         f"After you finish the modules and your portfolio projects, you can start applying for junior {role.title} roles, internships, or freelance work. I cannot promise a job, because that depends on the market and your effort, but real projects and interview practice make your chances much stronger."),
+        (["can you make it easier?", "this is too much for me"],
+         "Yes. I can do it in two ways: give you more time for the same modules, or keep only the core modules for now and leave the rest for later. Tell me which one you prefer, or give me a new daily time or deadline."),
+        (["I feel lost", "I don't know where to begin"],
+         f"That is okay, and it is exactly why the plan is in small steps. Start with only Module 1: {m1['m'].name}. Do its first topic today, nothing more. When you finish, come back and I will help you with the next step."),
+        ([f"how long will module {x['n']} take?", f"how much time for {x['m'].name}?"],
+         f"Module {x['n']}, {x['m'].name}, is planned for about {g(x['hours'])} hours. That is around {x['days']} study days at {dt(d)} a day."),
+        (["I want to change my goal to something else", "can I change my target role?"],
+         "Sure. Tell me the new goal, and I will make a new plan. Your daily time, deadline and level can stay the same unless you want to change them."),
+        (["what should I do today?", "where do I start right now?"],
+         f"Open Module 1: {m1['m'].name}. Study its first topic, {m1['m'].topics[0][0]}, for about {dt(d)} and try a small practice. When you are ready for the full topic list and free resources, tell me \"module 1\"."),
+    ]
+    users, ans = rng.choice(pool)
+    umsg = rng.choice(users)
+    return list(ctx_msgs) + [dict(role="user", content=umsg), dict(role="assistant", content=ans)], \
+        plan_meta(plan, user_message=umsg)
+
+
+INTERESTS = {
+    "I like drawing and designing things": ["ux_designer", "frontend_web", "digital_marketing"],
+    "I like numbers and charts": ["data_analyst", "ml_engineer", "digital_marketing"],
+    "I like solving puzzles and logic": ["backend_python", "cybersecurity", "ml_engineer"],
+    "I enjoy writing and social media": ["digital_marketing", "ux_designer", "data_analyst"],
+    "I like building websites": ["frontend_web", "backend_python", "ux_designer"],
+    "I like working with computers and servers": ["devops", "cybersecurity", "backend_python"],
+    "I like protecting things and finding problems": ["cybersecurity", "devops", "backend_python"],
+    "I am curious about AI": ["ml_engineer", "data_analyst", "backend_python"],
+    "I like talking to people and understanding them": ["ux_designer", "digital_marketing", "data_analyst"],
+    "I want to work from home": ["frontend_web", "digital_marketing", "data_analyst"],
+}
+SITUATIONS = ["I just finished college", "I am in 12th grade", "I work as a teacher", "I am a fresh graduate",
+              "I am a school student", "I work in a shop and want a change", "I lost my job last month",
+              "I want to restart my career after a break", "I am in the final year of university", "I am 35 and want a new career"]
+WANTS = ["What career should I choose?", "Where should I start?", "Can you suggest something?", "What fits me?"]
+
+
+def vague_phrases():
+    rng = random.Random("vague-v2")
+    combos = [(s, i, w) for s in SITUATIONS for i in INTERESTS for w in WANTS]
+    rng.shuffle(combos)
+    return [(f"{s}. {i}. {w}", INTERESTS[i]) for s, i, w in combos]
+
+
+def vague_ids(ids, split):
+    if split != "test":
+        ids = [i for i in ids if i not in HELDOUT_ROLES]
+        for extra in ["frontend_web", "backend_python", "data_analyst", "devops", "digital_marketing", "ml_engineer"]:
+            if len(ids) >= 3: break
+            if extra not in ids: ids.append(extra)
+    return ids[:3]
+
+
+def chat_split(q):
+    if re.search(r"cyber|UI/UX|designer", q, re.I):
+        return "test"   # keeps the two held-out roles out of train and val
+    h = int(hashlib.md5(q.encode()).hexdigest(), 16) % 10
+    return "val" if h == 0 else ("test" if h == 1 else "train")
+
+
 # ---------------------------------------------------------------- main
 def main():
     os.makedirs(OUT, exist_ok=True)
@@ -635,8 +718,8 @@ def main():
 
     plan_counts = {"train": 55, "val": 8, "test": 10}
     detail_counts = {"train": 2, "val": 1, "test": 1}
-    misc = {"train": dict(amb=2, nom=2, miss=6, inf=3, edit=4), "val": dict(amb=1, nom=1, miss=1, inf=1, edit=1),
-            "test": dict(amb=1, nom=1, miss=1, inf=1, edit=1)}
+    misc = {"train": dict(amb=5, nom=5, miss=16, inf=8, edit=8, fol=14), "val": dict(amb=1, nom=1, miss=2, inf=2, edit=2, fol=2),
+            "test": dict(amb=2, nom=2, miss=3, inf=2, edit=2, fol=3)}
 
     for rid in TRAIN_ROLES + HELDOUT_ROLES:
         role = ROLES[rid]
@@ -664,7 +747,7 @@ def main():
                         if heldout: mt2["heldout_role"] = True
                         add(sp, "module_detail", m2, mt2)
             # misc
-            cfg = misc[sp] if not heldout else dict(amb=1, nom=1, miss=2, inf=1, edit=0)
+            cfg = misc[sp] if not heldout else dict(amb=1, nom=1, miss=2, inf=1, edit=0, fol=2)
             rng = random.Random(f"{rid}-{sp}-misc")
             for t in range(cfg["amb"]):
                 if not ctxs: break
@@ -696,13 +779,27 @@ def main():
                     r = build_edit(pl, cm, rng, role)
                     if r:
                         add(sp, "roadmap_edit", *r); break
+            for t in range(cfg["fol"]):
+                if not ctxs: break
+                pl, cm = rng.choice(ctxs)
+                r = build_followup(pl, cm, rng, role)
+                if heldout: r[1]["heldout_role"] = True
+                add(sp, "followup_chat", *r)
 
-    for i, (phrase, ids) in enumerate(VAGUE):
-        sp = "train" if i < 8 else ("val" if i < 10 else "test")
-        add(sp, "vague_goal", *build_vague(phrase, ids))
-    for i, (q, a) in enumerate(CHAT):
-        sp = "train" if i < 14 else ("val" if i < 17 else "test")
-        add(sp, "general_chat", [dict(role="user", content=q), dict(role="assistant", content=a)], dict(kind="general_chat", user_message=q))
+    allv = list(VAGUE) + vague_phrases()
+    counts = {"train": 60, "val": 6, "test": 8}
+    pos = {"train": 0, "val": 0, "test": 0}
+    order = ["test"] * 8 + ["val"] * 6 + ["train"] * 60
+    seen_ph = set()
+    for (phrase, ids), sp in zip(allv, order * 20):
+        if phrase in seen_ph: continue
+        seen_ph.add(phrase)
+        if pos[sp] >= counts[sp]: continue
+        pos[sp] += 1
+        add(sp, "vague_goal", *build_vague(phrase, vague_ids(list(ids), sp)))
+    for q, a_ in CHAT_ALL:
+        sp = chat_split(q)
+        add(sp, "general_chat", [dict(role="user", content=q), dict(role="assistant", content=a_)], dict(kind="general_chat", user_message=q))
 
     for sp in data:
         random.Random(sp).shuffle(data[sp])

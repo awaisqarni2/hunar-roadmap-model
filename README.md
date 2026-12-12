@@ -6,13 +6,14 @@ Everything is built from 8 hand-written role files, so the content is controlled
 ## Files
 | File | What it is |
 |---|---|
-| data/train.jsonl | 772 training examples (6 roles) |
-| data/val.jsonl | 108 validation examples (same 6 roles, settings never seen in train) |
-| data/test.jsonl | 183 test examples (same 6 roles with unseen settings + 2 roles never seen: Cybersecurity Analyst, UI/UX Designer) |
-| data/train_le2048.jsonl | 292 train examples that fit 2,048 tokens (use for the Kaggle smoke test) |
+| data/train.jsonl | 1,121 training examples (6 roles) |
+| data/val.jsonl | 147 validation examples (same 6 roles, settings never seen in train) |
+| data/test.jsonl | 250 test examples (same 6 roles with unseen settings + 2 roles never seen: Cybersecurity Analyst, UI/UX Designer) |
+| data/train_le2048.jsonl | 618 train examples that fit 2,048 tokens (use for the Kaggle smoke test) |
 | validation_report.md | Automatic quality checks and counts |
 | notebooks/hunar_qwen3_4b_qlora_kaggle.ipynb | Kaggle notebook: Qwen3-4B-Instruct-2507 4-bit QLoRA training (smoke test first) |
 | train_kaggle.py | The same training steps as one script (also uploads the adapter and a GGUF file to Hugging Face) |
+| notebooks/hunar_serve_and_test_kaggle.ipynb | Kaggle notebook: load model from Hugging Face, speed + quality test, API with key, tunnel link |
 | HOW_TO_RUN.md | Step-by-step: save, push to GitHub, run on Kaggle |
 | kb_a.py, kb_b.py, chat_pairs.py | The hand-written knowledge (roles, modules, topics, chat answers) |
 | generate.py, validate.py, check_links.py | Generator, checker, link checker |
@@ -35,6 +36,9 @@ With Unsloth you can then use `train_on_responses_only` with `<|im_start|>user\n
 3. A module always comes after the modules it needs.
 4. Overviews always end by asking which module to open; module details always have topics, resources, practice and next step.
 5. No conversation appears in two splits, no plan setting is shared between splits, and the two held-out roles never appear in train.
+
+## What changed in v2
+The first model (v1) started almost every conversation with three web searches, even for chat. Only 16% of v1 training examples began with a text answer, and only 14 chat prompts existed. v2 has 42% text-first examples (47% among first-turn conversations): 84 distinct coaching answers, 84 follow-up chats after a roadmap, 60 vague-goal prompts, 96 missing-info prompts and more refusal-style cases (unrealistic timeline, topic not in the plan). Names of the two held-out roles (Cybersecurity Analyst, UI/UX Designer) now appear nowhere in train or val (checked by validate.py).
 
 ## Honest limits (read before training)
 - **Tool results are synthetic.** The search snippets are written from the knowledge base. They teach the model how to use tools, not what the real web says. Your real Tavily/DDGS output will look different, so test with real results.

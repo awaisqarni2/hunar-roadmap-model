@@ -1,5 +1,7 @@
 # How to save, push to GitHub, train on Kaggle, and run on your laptop
 
+**v2 dataset (balanced).** Retrain with the notebook in this folder (packing off, 3 epochs, about 2 to 2.5 hours). It saves to `...-lora-v2` and `...-gguf-v2` so your v1 model stays untouched.
+
 Base model: **Qwen3-4B-Instruct-2507** (4-bit QLoRA). Chosen so one model works on the Kaggle T4 for the viva and on a ThinkPad T450 (8 GB RAM) in Ollama.
 
 ## A. Save on your computer
@@ -46,7 +48,8 @@ No phone verification or GitHub? Zip the `data` folder, upload it with Add Input
 
 ## E. Serve the trained model, test it, and get a tunnel link
 Notebook: `notebooks/hunar_serve_and_test_kaggle.ipynb` (import it into Kaggle like the training notebook; GPU T4 x2, Internet On, **Private**).
-1. Paste your Hugging Face token into `HF_TOKEN` (read access is enough). Repo names and `REPO_URL` are already set to `awais22` and `awaisqarni2`; change them if you rename anything.
+0. **First run the quick decision check (section 4b, about 1 minute).** It shows whether the model searches only when it should. Run the long test only after this looks right.
+1. Paste your Hugging Face token into `HF_TOKEN` (read access is enough). The default repo is the v2 adapter. Repo names and `REPO_URL` are already set to `awais22` and `awaisqarni2`; change them if you rename anything.
 2. Use **Run All in the editor** and keep the tab open. (Save & Run All stops the tunnel when the run ends.)
 3. The notebook: loads the adapter from Hugging Face, measures speed, replays test examples and scores them (set `RUN_EVAL = False` to skip, or `EVAL_PER_TYPE = 1` for a quick pass), starts an OpenAI-compatible API protected by an API key, opens a free Cloudflare tunnel, tests the link from outside, and prints the URL and key.
 4. In your Hunar multi-agent app use:

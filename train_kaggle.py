@@ -3,6 +3,8 @@
 # %% [markdown]
 # # Hunar roadmap model: Qwen3-4B-Instruct-2507, 4-bit QLoRA on Kaggle
 # 
+# **v2 note:** the dataset now has many more text-first examples (chat, missing details, follow-ups), because v1 started every conversation with web searches. Packing is off and training runs 3 epochs, so expect about 2 to 2.5 hours for the full run.
+# 
 # **Why this model:** it is small enough to run on a ThinkPad T450 (8 GB RAM) in Ollama after export, fast on the Kaggle T4 for the viva, non-thinking (no hidden reasoning text, so faster answers), and strong at tool calling for its size.
 # 
 # **Before you run (Kaggle right panel, Session options):**
@@ -20,8 +22,8 @@ SMOKE_TEST = True          # True = quick test (100 short examples, 50 steps). F
 HF_TOKEN = ""
 
 HF_USERNAME = "YOUR_HF_USERNAME"
-HF_REPO_ID = f"{HF_USERNAME}/hunar-qwen3-4b-roadmap-lora"        # small LoRA adapter
-HF_GGUF_REPO_ID = f"{HF_USERNAME}/hunar-qwen3-4b-roadmap-gguf"   # merged model for Ollama / llama.cpp
+HF_REPO_ID = f"{HF_USERNAME}/hunar-qwen3-4b-roadmap-lora-v2"        # small LoRA adapter (v2 = balanced dataset)
+HF_GGUF_REPO_ID = f"{HF_USERNAME}/hunar-qwen3-4b-roadmap-gguf-v2"   # merged model for Ollama / llama.cpp
 HF_PRIVATE = True          # True = only you can see the repos
 
 PUSH_TO_HF = True
@@ -34,7 +36,7 @@ MODEL_NAME = "unsloth/Qwen3-4B-Instruct-2507"
 REPO_URL   = "https://github.com/YOUR_USERNAME/hunar-roadmap-model.git"   # public repo, or upload the data as a Kaggle Dataset
 MAX_LEN    = 2048 if SMOKE_TEST else 4096   # the full run keeps every example (longest is about 4,000 tokens)
 LORA_R, LORA_ALPHA = 16, 32
-EPOCHS     = 2
+EPOCHS     = 3
 LR         = 2e-4
 OUT_DIR    = "/kaggle/working/outputs"
 ADAPTER_DIR = "/kaggle/working/hunar-lora"
@@ -175,6 +177,7 @@ cfg = dict(
     fp16=not bf16,
     bf16=bf16,
     dataset_text_field="text",
+    packing=False,        # v1 used packing (several examples glued into one row). v2 trains each example on its own so the model learns when to search and when to just answer.
 )
 if SMOKE_TEST:
     cfg.update(max_steps=50, save_strategy="no")
